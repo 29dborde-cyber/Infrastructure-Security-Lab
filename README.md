@@ -1,57 +1,62 @@
 # Infrastructure Security Lab
 
-A practical, progressively built enterprise-style lab for learning infrastructure administration and security engineering.
+A progressively built hands-on lab for infrastructure administration and security engineering.
 
-## Lab objectives
+## Purpose
 
-- Build and troubleshoot core network services.
-- Administer Windows Server, Active Directory, DNS and Group Policy.
-- Administer Linux servers, SSH, services, permissions and logs.
-- Implement network segmentation, firewall policy and host hardening.
-- Progress toward centralized logging, SIEM, IDS/IPS and vulnerability management.
-- Document configurations, test results, security decisions and troubleshooting.
+Build a small, working infrastructure environment first. Understand, configure, validate, secure and document each component before adding complexity.
 
-## Current lab environment
+## Current host environment
 
 | Component | Current information |
 |---|---|
 | Primary host | Desktop, 16 GB RAM |
 | Hypervisor | Proxmox VE 9.3.1, bare metal |
-| Secondary workstation | Older Windows 10 laptop; user reports 12 GB RAM in latest hardware note |
+| Admin workstation | Windows 10 laptop |
+| Laptop RAM | Latest clarification says 12 GB; verify because an earlier assessment said 8 GB |
 | Laptop storage | Limited |
-| Desktop CPU and storage | To be verified before final resource allocation |
+| Desktop CPU, storage and NICs | To be inspected before VM sizing and network changes |
 
-> Hardware note: An earlier assessment selected 8 GB for the laptop, while the later written clarification says 12 GB. Treat 12 GB as provisional until verified. Do not assume desktop CPU, disk capacity, storage type or network-interface count.
+## Initial scope — Phase 1
 
-## Documentation map
+- Existing Proxmox VE host — keep its current management configuration intact.
+- One OPNsense VM — lab firewall, introduced after network inspection.
+- One Windows Server VM — initially AD DS and DNS.
+- One Ubuntu Server VM — Linux administration and hardening.
+- One Windows client VM — domain-joined endpoint.
+- Kali Linux — introduced when isolated security-testing targets are ready.
 
-- [Lab architecture and resource plan](docs/lab-architecture.md)
-- [30-day learning and execution plan](docs/30-day-plan.md)
+Deferred until the foundation is stable: second Domain Controller, MikroTik CHR R1/R2, Wazuh, Suricata, dedicated SQL Server and advanced multi-zone routing.
+
+## Documentation
+
+- [Current lab architecture and phased scope](docs/lab-architecture.md)
+- [30-day learning plan](docs/30-day-plan.md)
 - [Core concepts and official references](docs/core-concepts-and-resources.md)
+- [Phase 1 build checklist](docs/phase-1-build-checklist.md)
+- [Build and validation log](docs/build-log.md)
 
-## Operating principles
+## Working method
 
-1. Inspect the existing Proxmox configuration before making changes.
-2. Preserve the current Proxmox management connection.
-3. Keep lab networks isolated from the home/production network.
-4. Do not expose lab management interfaces or vulnerable targets directly to the internet.
-5. Use snapshots/backups before significant configuration changes.
-6. Allocate resources according to measured host capacity; do not overcommit critical workloads.
-7. Use official vendor documentation and protocol standards as primary references.
-8. Record commands, expected results, actual results and troubleshooting notes.
+Every milestone follows this sequence:
 
-## Learning workflow
+1. Understand the concept.
+2. Inspect prerequisites and current state.
+3. Plan the smallest safe change.
+4. Implement one component.
+5. Validate expected behavior.
+6. Apply relevant security controls.
+7. Record evidence, issues and lessons learned in GitHub.
 
-For each topic:
+## Safety and change-control principles
 
-1. Understand the underlying concept.
-2. Implement it in the lab.
-3. Validate normal operation.
-4. Apply a relevant security control.
-5. Test failure or misconfiguration safely.
-6. Troubleshoot and document the result.
-7. Explain the design and trade-offs.
+- Inspect Proxmox interfaces, bridges, routes, storage and resource usage before making changes.
+- Preserve the existing Proxmox management path. Do not modify it without a verified recovery plan.
+- Keep lab networks separate from the home network except through an explicitly designed and controlled gateway path.
+- Do not expose Proxmox, firewall management, RDP, SSH, vulnerable targets or monitoring dashboards directly to the public internet.
+- Use snapshots/backups before significant guest changes.
+- Do not run all planned VMs simultaneously on the 16 GB host.
+- Do not publish passwords, keys, tokens, public IPs or unredacted sensitive configuration.
+- Use lab systems only for authorized testing.
 
-## Scope
-
-This repository is limited to technical learning, lab architecture, infrastructure administration, security controls, practical exercises and technical documentation.
+This repository contains technical learning, lab architecture, implementation notes, validation evidence and security documentation only.
