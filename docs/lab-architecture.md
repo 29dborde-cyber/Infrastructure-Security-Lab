@@ -1,83 +1,111 @@
-# Lab Architecture and Resource Plan
+# Lab Architecture — Progressive Build
 
-## 1. Design decisions
+## 1. Design objective
 
-- **Primary hypervisor:** Existing desktop running Proxmox VE 9.3.1 on bare metal.
-- **Primary host memory:** 16 GB RAM.
-- **Secondary workstation:** Older Windows 10 laptop, limited disk; latest user clarification says 12 GB RAM (verify because an earlier assessment said 8 GB).
-- **No replacement hypervisor:** Keep the existing Proxmox installation.
-- **No destructive changes:** Inspect and document current network/storage configuration before editing it.
+Build a small, functional infrastructure environment on the existing Proxmox host. Add one capability at a time and document its configuration, validation and security implications.
 
-The desktop is the primary VM host because it has more memory and already runs Proxmox. Use the laptop as an administration workstation for the Proxmox web UI, SSH, browser-based consoles and documentation. Do not make the laptop a VM host unless a later resource assessment justifies it.
+This is a learning lab, not a production network. The initial design deliberately avoids unnecessary routers, security products and network zones.
 
-## 2. Logical target topology
+## 2. Confirmed environment
 
-The following is a target design, not a statement that these bridges or VLANs already exist.
+| Component | Confirmed information |
+|---|---|
+| Primary host | Desktop with 16 GB RAM |
+| Hypervisor | Proxmox VE 9.3.1 installed bare metal |
+| Admin workstation | Windows 10 laptop |
+| Laptop memory | Latest clarification says 12 GB; verify because an earlier assessment said 8 GB |
+| Laptop storage | Limited |
+| Desktop CPU, storage and NIC count | Not yet verified |
+
+All planned network devices and servers are intended to run as VMs inside Proxmox. The home router is the upstream internet gateway and acts as the lab's ISP-side connection.
+
+The user has MikroTik CHR R1, MikroTik CHR R2 and OPNsense VM in mind. All are virtual. MikroTik CHR instances are deferred from the initial build so the first routing and firewall path remains easy to understand. They will be introduced later for real-world RouterOS configuration, routing protocols and branch-network scenarios.
+
+## 3. Phase 1 target topology
+
+This is a conceptual target only. It does not describe the current Proxmox bridge configuration, which must be inspected before changes.
 
 ```text
-                         Internet
-                            |
-                     Existing home router
-                            |
-                 Existing Proxmox management NIC
-                            |
-                       Proxmox VE
-                       Desktop host
-                            |
-             +--------------+----------------+
-             |                               |
-       Management network              Isolated lab bridge
-       Existing connection                    |
-             |                              pfSense
-       Laptop / admin UI                       |
-                                      +-------+--------+
-                                      |       |        |
-                                    USERS  SERVERS  SECURITY
-                                      |       |        |
-                                   Win 11  Windows   Wazuh
-                                   client  Server     (later)
-                                           AD DS
-                                           DNS
-                                             |
-                                         Ubuntu
-                                         Server
+                  INTERNET
+                      |
+                HOME ROUTER
+             (upstream / ISP side)
+                      |
+          Existing Proxmox host uplink
+                      |
+                  PROXMOX VE
+                      |
+             Isolated lab connection
+                      |
+                  OPNsense
+              (lab gateway/firewall)
+                      |
+               Initial lab LAN
+                      |
+          +-----------+-----------+
+          |           |           |
+       Windows     Ubuntu      Windows
+       Server      Server      Client
+       AD/DNS      Linux       Domain joined
+          |
+       (Later)
+       DC2, Web, SQL, Wazuh,
+       Suricata, Kali, MikroTik CHR
 ```
 
-### Network zones and addressing proposal
+Important: the physical/virtual attachment of the OPNsense WAN interface and the exact bridge design are not finalized. The existing Proxmox management bridge must not be repurposed or changed without inspecting the live configuration and confirming a recovery path.
 
-These subnets are proposed for the isolated lab. Confirm they do not overlap with the existing home LAN, VPN routes or other networks before use.
+## 4. Initial component responsibilities
 
-| Zone | Proposed subnet | Gateway | Purpose |
-|---|---|---|---|
-| Management | 192.168.10.0/24 | Existing management gateway; do not change | Proxmox administration |
-| Users | 192.168.20.0/24 | 192.168.20.1 | Windows client network |
-| Servers | 192.168.30.0/24 | 192.168.30.1 | Domain Controller and Linux server |
-| Security | 192.168.40.0/24 | 192.168.40.1 | Monitoring and security tools |
-
-Example lab addresses:
-
-| Device | Proposed address |
+| Component | Phase 1 responsibility |
 |---|---|
-| pfSense user interface | 192.168.20.1 |
-| pfSense server interface | 192.168.30.1 |
-| pfSense security interface | 192.168.40.1 |
-| Windows Server / Domain Controller | 192.168.30.10 |
-| Ubuntu Server | 192.168.30.20 |
-| Windows client | 192.168.20.10 |
-| Wazuh server (later) | 192.168.40.10 |
+| Proxmox VE | Hypervisor, VM lifecycle and virtual networking |
+| Home router | Upstream connectivity to the internet |
+| OPNsense VM | Lab firewall and gateway; controlled lab egress |
+| Windows Server VM | Initially AD DS and DNS; DHCP can be evaluated after core DNS/domain operation |
+| Ubuntu Server VM | Linux administration, SSH, services, permissions and logs |
+| Windows client VM | Domain-joined user endpoint and client-side testing |
+| Windows 10 laptop | Administration workstation for Proxmox UI, SSH, documentation and local tools |
 
-The management subnet is not to be reconfigured as part of the initial lab build. Use a dedicated isolated bridge and firewall-controlled interfaces for lab traffic. A separate IP subnet alone does not provide isolation; enforce separation with virtual switching and firewall rules.
+## 5. Initial networking principles
 
-## 3. Proxmox network design
+1. Preserve the existing Proxmox management network and management IP.
+2. Build a separate lab network/bridge only after inspecting the current host configuration.
+3. Use the home router as the upstream gateway; do not treat it as an internal lab router.
+4. Place OPNsense between the lab and its upstream path when the topology has been validated.
+5. Start with one lab LAN. Introduce separate user, server, application, security and testing zones only when there is a clear exercise that needs them.
+6. Do not assume that a separate IP subnet by itself provides isolation; virtual switching and firewall policy must enforce the boundary.
+7. Avoid inbound port forwarding from the home router to lab services. Lab internet access should be outbound and controlled.
+8. Check that the chosen lab subnet does not overlap with the home LAN, VPN routes or other connected networks.
 
-A possible naming convention is:
+## 6. Phase 1 VM inventory
 
-- Existing management bridge: retain its current name and configuration (often `vmbr0`, but verify).
-- Isolated lab bridge: create only after inspecting the host; a proposed name is `vmbr1`.
-- pfSense WAN-side virtual NIC: connect only to a deliberately selected upstream network if outbound access is required.
-- pfSense LAN-side virtual NICs: connect to isolated lab networks.
+These are provisional starting estimates, not instructions to create VMs immediately. Confirm CPU, physical disk capacity, storage backend, available space, guest OS requirements and Proxmox overhead first.
 
-Do not assume the current host uses `vmbr0`, a particular physical NIC, or a particular storage backend. Inspect first:
+| VM | Initial planning RAM | Planning vCPU | Role |
+|---|---:|---:|---|
+| OPNsense | 1–2 GB | 2 | Firewall/gateway |
+| Windows Server | 4 GB | 2 | AD DS and DNS |
+| Ubuntu Server | 2 GB | 2 | Linux administration |
+| Windows client | 3–4 GB | 2 | Domain endpoint |
+
+The combined allocation is not a recommendation to run every VM concurrently. The host has 16 GB RAM, so run only the guests needed for the current exercise and leave memory for Proxmox and host services. Windows 11 guest suitability depends on the available host resources and guest requirements; verify before choosing the client OS.
+
+### Deferred components
+
+| Component | Why deferred |
+|---|---|
+| Second Domain Controller | Add after AD DS, DNS and domain client operation are understood |
+| MikroTik CHR R1/R2 | Add as a separate RouterOS routing module after basic gateway/firewall operation |
+| Wazuh | Resource intensive; add after core logging and sizing review |
+| Suricata | Add after deciding how the sensor will receive relevant traffic |
+| Kali Linux | Add when isolated, authorized targets and test scenarios are ready |
+| Web and SQL servers | Add as a separate application-tier exercise after core network and identity services |
+| VLANs / multiple security zones | Add incrementally when there is a specific segmentation objective |
+
+## 7. Network inspection before implementation
+
+Run these read-only commands on the Proxmox host and review the output locally:
 
 ```bash
 ip -br addr
@@ -90,77 +118,39 @@ df -h
 pvesm status
 ```
 
-These are inspection commands. Do not paste unredacted public IPs, credentials, tokens or sensitive network details into public documentation.
+Record only sanitized information in GitHub:
 
-## 4. VM inventory and staged resource allocation
+- Interface names and whether they are physical or bridges.
+- Which bridge currently carries Proxmox management.
+- Management subnet and default-gateway relationship (redact public or sensitive addresses).
+- Available memory.
+- Disk model/capacity at a high level and storage backend.
+- Available storage capacity.
+- Existing VM inventory and allocated resources.
 
-The allocations below are planning values. Confirm guest OS requirements, available physical memory, CPU capability and disk capacity before creating VMs.
+Do not publish credentials, keys, tokens, public IPs, MAC addresses or complete unredacted network configuration.
 
-| VM | vCPU | Initial RAM | Virtual disk | Role |
-|---|---:|---:|---:|---|
-| pfSense | 2 | 1 GB | 16 GB | Lab routing and firewall |
-| Windows Server | 2 | 4 GB | 80 GB | AD DS, DNS, Group Policy |
-| Windows 11 client | 2 | 4 GB | 64 GB | Domain-joined endpoint |
-| Ubuntu Server | 2 | 2 GB | 32 GB | Linux server and services |
-| Wazuh | 2–4 | 6–8 GB | 100 GB+ | SIEM, introduced later |
+## 8. Later expansion path
 
-### 16 GB host operating strategy
+Expand only after the prior stage is working and documented:
 
-Do not run every VM at once. Keep memory for Proxmox, filesystem/cache and host services. Avoid memory overcommit for critical Windows workloads.
+- **Stage 2 — Identity and endpoint security:** GPO, account separation, auditing, Windows Defender Firewall, Linux hardening and secure SSH.
+- **Stage 3 — Application infrastructure:** Web server and SQL server, with restricted web-to-database access.
+- **Stage 4 — Security monitoring:** Sysmon, Wazuh and Windows/Linux log collection.
+- **Stage 5 — Network detection:** Suricata and a verified traffic visibility/mirroring design; Wireshark for packet analysis.
+- **Stage 6 — RouterOS and advanced routing:** MikroTik CHR R1/R2, static routing, OSPF, VLANs, NAT, branch simulation and failover.
+- **Stage 7 — Security testing:** Kali Linux and authorized, isolated application/host targets.
 
-Suggested staged use:
+## 9. Completion criteria for Phase 1
 
-- **Stage A:** Proxmox inspection and isolated bridge preparation; no guest workload required.
-- **Stage B:** Windows Server (4 GB) plus Windows client (4 GB) for AD exercises; start pfSense only when required and account for host overhead.
-- **Stage C:** Windows Server (4 GB) plus Ubuntu (2 GB); stop the Windows client when not needed. Run pfSense (1 GB) only for routing exercises.
-- **Stage D:** Security exercises with a carefully selected subset of guests. Wazuh is deferred until memory capacity is available, other guests are stopped, or a second host/cloud resource is approved.
-
-A full Wazuh deployment alongside all infrastructure VMs is not the initial 16 GB host target. Review current Wazuh sizing guidance before deployment.
-
-## 5. Storage policy
-
-Before provisioning, inspect:
-
-- Physical disk capacity and health.
-- Proxmox storage backend (LVM-thin, ZFS, directory or other).
-- Available capacity and existing usage.
-- SSD/HDD characteristics.
-- Backup destination and recovery method.
-
-Use appropriately sized virtual disks and monitor actual consumption. Thin provisioning does not remove the need for sufficient physical free space. Do not consume all free storage with preallocated virtual disks or snapshots.
-
-## 6. Security boundaries
-
-- Keep Proxmox management reachable only from the trusted management network.
-- Do not expose Proxmox, pfSense management, RDP, SSH or SIEM dashboards directly to the public internet.
-- Keep intentionally vulnerable targets on isolated networks without unrestricted outbound access.
-- Default-deny inter-zone traffic; add only documented, required flows.
-- Permit DNS, domain authentication, management and monitoring traffic only where required.
-- Use snapshots before risky changes and maintain backups outside the VM's own virtual disk.
-- Never test against systems or networks without explicit authorization.
-
-## 7. Build sequence
-
-1. Inventory host CPU, RAM, disks, NICs, bridges, routes and storage.
-2. Confirm current management access and recovery path.
-3. Check proposed lab subnets for overlap.
-4. Create an isolated virtual bridge without altering management networking.
-5. Deploy pfSense with carefully mapped virtual NICs.
-6. Create server and user networks and validate isolation.
-7. Deploy Windows Server and configure AD DS/DNS.
-8. Deploy Windows client and join the domain.
-9. Deploy Ubuntu and configure secure administration.
-10. Add host logging, Sysmon and Wazuh/Suricata in later phases.
-
-## 8. Validation checklist
-
-- [ ] Proxmox management access remains available.
-- [ ] Lab bridge is isolated from the management bridge.
-- [ ] Lab subnets do not overlap existing networks.
-- [ ] pfSense interfaces are mapped correctly.
-- [ ] Default-deny firewall policy is in place.
-- [ ] Only required inter-zone traffic is allowed.
-- [ ] Windows client resolves the AD DNS zone and joins the domain.
-- [ ] Linux server has controlled network and SSH access.
-- [ ] Logs are generated and can be inspected.
-- [ ] Backup and restore procedure is tested.
+- [ ] Proxmox host and existing management network inventoried.
+- [ ] CPU, memory, storage backend and free disk capacity recorded.
+- [ ] Lab subnet checked for overlap.
+- [ ] Isolated lab networking design reviewed before changes.
+- [ ] OPNsense deployed with correctly mapped interfaces.
+- [ ] Lab client has controlled outbound connectivity if required.
+- [ ] Windows Server AD DS and DNS configured and validated.
+- [ ] Windows client joined to the domain.
+- [ ] Ubuntu Server reachable using controlled administration.
+- [ ] Basic firewall and host security controls documented.
+- [ ] Configuration, validation and troubleshooting evidence committed to GitHub.
