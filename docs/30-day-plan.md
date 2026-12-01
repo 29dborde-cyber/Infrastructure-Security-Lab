@@ -168,7 +168,7 @@ Adjust the duration when a topic requires more practice. Do not move forward mer
 ### Day 26 — Firewall and access control
 **Concepts:** Stateful firewall; rule order; source/destination; protocol/port; ingress/egress; NAT; default deny; logging.
 
-**Practical work:** Deploy pfSense only after reviewing virtual NIC mapping and network isolation. Add narrowly scoped rules and test permitted/denied flows.
+**Practical work:** Deploy OPNsense only after reviewing virtual NIC mapping and network isolation. Add narrowly scoped rules and test permitted/denied flows.
 
 ### Day 27 — Segmentation
 **Concepts:** Security zones; VLANs; inter-zone routing; least-privilege flows; management-plane protection.
